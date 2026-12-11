@@ -187,19 +187,28 @@ ok "Git: $(git config --global user.name) <$(git config --global user.email)>"
 # ---------------------------------------------------------------------------
 schritt "8/10 Repo holen"
 REPO_NAME=$(repo_aus_eingabe "$REPO_NAME")
+repo_fragen() {
+  hinweis "Deine Repos (die letzten 15):"
+  gh repo list "$LOGIN" --limit 15 --json name -q '.[].name' | sed 's/^/      /'
+  until [ -n "$REPO_NAME" ] && gh repo view "$LOGIN/$REPO_NAME" >/dev/null 2>&1; do
+    [ -n "$REPO_NAME" ] && hinweis "„$REPO_NAME“ nicht gefunden unter github.com/$LOGIN – Namen dort prüfen (oder Internet). Abbrechen mit ctrl C."
+    read -r -p "    Name des Repos (z. B. leihbar): " eingabe </dev/tty
+    REPO_NAME=$(repo_aus_eingabe "$eingabe")
+  done
+}
 if [ -z "$REPO_NAME" ]; then
   if gh repo view "$LOGIN/leihbar" >/dev/null 2>&1; then
     REPO_NAME=leihbar
   else
-    hinweis "Deine Repos (die letzten 15):"
-    gh repo list "$LOGIN" --limit 15 --json name -q '.[].name' | sed 's/^/      /'
     hinweis "Wie heißt deine Kopie der Kursvorlage (Kurs-Website, Setup Schritt 1)? Nur den Namen, ohne $LOGIN/ davor – z. B.: leihbar"
-    until [ -n "$REPO_NAME" ] && gh repo view "$LOGIN/$REPO_NAME" >/dev/null 2>&1; do
-      [ -n "$REPO_NAME" ] && hinweis "„$REPO_NAME“ nicht gefunden unter github.com/$LOGIN – Namen dort prüfen (oder Internet). Abbrechen mit ctrl C."
-      read -r -p "    Name des Kurs-Repos (z. B. leihbar): " eingabe </dev/tty
-      REPO_NAME=$(repo_aus_eingabe "$eingabe")
-    done
+    repo_fragen
   fi
+elif [ ! -d "$REPO_DIR_BASE/$REPO_NAME/.git" ] && ! gh repo view "$LOGIN/$REPO_NAME" >/dev/null 2>&1; then
+  # Name angegeben, aber das Repo gibt es unter diesem Konto nicht: nicht mit einem GitHub-Fehler abbrechen, nachfragen.
+  hinweis "Das Repo „$REPO_NAME“ gibt es nicht unter github.com/$LOGIN."
+  hinweis "Prüfen: Ist es schon angelegt – mit genau diesem Namen und mit dem Konto $LOGIN? Dann den Namen hier eingeben."
+  REPO_NAME=
+  repo_fragen
 fi
 DIR="$REPO_DIR_BASE/$REPO_NAME"
 if [ -d "$DIR/.git" ]; then
